@@ -1,0 +1,308 @@
+@inject Discovery Research
+@inject NavigationManager Navigation
+
+<PageTitle>External Relations · Engagements</PageTitle>
+<p class="text-uppercase small">Federation / External Relations</p>
+<nav><a href="/external-relations">Discovery</a> · <a href="@Root">Engagements</a></nav>
+<h1>@(item?.Current().Title ?? (Id == "new" ? "New engagement" : "Engagements"))</h1>
+<p>Administrators manage records only. Ready plans and open engagements grant no authority.
+Representation and mandate references are unverified. Recording creates no contact, commitment or affiliation.</p>
+@if (error != null) { <p role="alert" class="alert alert-warning">@error</p> }
+@if (Id == null)
+{
+    <div class="d-flex flex-wrap gap-3 align-items-end">
+        <label>Search title, purpose or party<input class="form-control" @bind="query" @bind:event="oninput" /></label>
+        <label>Lifecycle<select class="form-select" @bind="filter">
+            <option value="">All states</option>
+            @foreach (var s in Enum.GetValues<EngagementState>()) { <option>@s</option> }
+        </select></label>
+        <a class="btn btn-primary" href="@Root/new">New engagement</a>
+    </div>
+    @foreach (var e in rows.Where(Matches).OrderByDescending(x => x.Details[0].By.RecordedUtc))
+    {
+        <article class="border-bottom py-3">
+            <a href="@Root/@e.Id">@e.Current().Title</a> · @e.State()
+            <p>@e.Current().Purpose</p>
+            @Links(e.Current().Parties)
+        </article>
+    }
+}
+else if (ready)
+{
+    <fieldset disabled="@busy" style="overflow-wrap:anywhere">
+    @if (item != null)
+    {
+        <h2>@item.State() · Revision @item.Version</h2>
+        @Details(item.Current())
+        <details><summary>Context history · @item.Id</summary>
+            @foreach (var d in item.Details.Reverse()) { @Stamp(d) @Details(d.Value) }
+        </details>
+    }
+    <details open="@(item == null)" class="border rounded my-3 p-3">
+        <summary>Title, purpose, parties and origins</summary>
+        <label>Title<input class="form-control" @bind="title" /></label>
+        <label class="d-block">Purpose<textarea class="form-control" @bind="purpose"></textarea></label>
+        <h3>External parties</h3>
+        @foreach (var s in subjects.Values)
+        {
+            @Choice(parties, s.Id, Name(s.Id))
+        }
+        <h3>Originating intentions (optional)</h3>
+        @foreach (var s in subjects.Values)
+        {
+            @foreach (var t in s.Intentions.Reverse())
+            {
+                @Choice(origins, new Origin(s.Id, t.Key, t.Number), $"{Name(s.Id)} · {t.Value.Purpose} · {t.Value.State} · revision {t.Number}")
+            }
+        }
+        <label class="d-block">Mandates (one per line)<textarea class="form-control" @bind="mandates"></textarea></label>
+        <button class="btn btn-primary" @onclick="SaveDetails">@(item == null ? "Create engagement" : "Save revision")</button>
+    </details>
+    @if (item is {} e)
+    {
+        <section class="border rounded p-3 my-3">
+            <h2>Lifecycle</h2>
+            <label>Reason<input class="form-control" @bind="reason" /></label>
+            @foreach (var action in Enum.GetValues<LifecycleAction>().Where(a => e.Next(a) != null))
+            {
+                <button class="btn btn-outline-primary" @onclick="() => Run(() => Research.TransitionEngagement(e.Id, e.Version, action, reason))">@action</button>
+            }
+            @foreach (var t in e.Lifecycle.Reverse()) { @Stamp(t) <div>@t.Value.State · @t.Value.Reason</div> }
+        </section>
+        <section class="border rounded p-3 my-3">
+            <h2>Participants</h2>
+            @foreach (var m in e.Members())
+            {
+                <div>@Member(m) · @(m.Value.Active ? "Active" : "Withdrawn")
+                    <button class="btn btn-link" @onclick="() => Change(m.Value.Participant, !m.Value.Active)">@(m.Value.Active ? "Withdraw" : "Restore")</button>
+                </div>
+            }
+            <label>Discovery person<select class="form-select" @bind="person">
+                <option value="">Select person</option>
+                @foreach (var s in subjects.Values.Where(x => x.Current.Kind == Classification.Person))
+                { <option value="@s.Id">@Name(s.Id)</option> }
+            </select></label>
+            <button class="btn btn-outline-primary" @onclick="() => Change(new(person), true)">Add person</button>
+            <div>
+                <label>Institutional identity<input class="form-control" @bind="identity" /></label>
+                <label>Issuer<input class="form-control" @bind="issuer" /></label>
+                <button class="btn btn-outline-primary" @onclick="() => Change(new(null, identity, issuer), true)">Add internal participant</button>
+            </div>
+            <details><summary>Roster history</summary>
+                @foreach (var m in e.Roster.Reverse()) { @Stamp(m) <div>@Member(m) · @(m.Value.Active ? "Added" : "Withdrawn")</div> }
+            </details>
+        </section>
+        <h2>Interaction journal</h2>
+        <p>Record past events only, including unsolicited invitations. Former parties and withdrawn individuals remain available for historical reports.</p>
+        @foreach (var j in e.Journal.Reverse())
+        {
+            var v = j.Value;
+            <article class="border-top py-2" id="event-@j.Version">
+                @Stamp(j)
+                <strong>@v.Medium · @(v.OccurredUtc?.ToString("u") ?? "Occurrence unknown")</strong>
+                <p>@v.Summary</p>
+                @Links(v.Parties)
+                @foreach (var a in v.People)
+                {
+                    <div>@Member(e.Roster.First(x => x.Key == a.ParticipantKey)) · @(a.RepresentsInstitution ? "Purports to represent the institution" : a.Represents == null ? "No representation asserted" : "Purports to represent " + Name(a.Represents))</div>
+                }
+                <p>Source @v.Source · Knowledge @v.Knowledge · Archive @v.Archive · Mandates @string.Join(", ", v.Mandates)</p>
+                @if (Latest(j, e.Journal)) { <button class="btn btn-link" @onclick="() => Edit(j)">Correct interaction</button> }
+                else { <small>Superseded</small> }
+            </article>
+        }
+        <fieldset class="border rounded p-3 my-3">
+            <legend>@(journalKey == null ? "Record interaction" : "Correct interaction")</legend>
+            <label>Occurred (UTC, optional)<input type="datetime-local" class="form-control" @bind="occurred" /></label>
+            <label>Medium<input class="form-control" @bind="medium" /></label>
+            <label class="d-block">Summary<textarea class="form-control" @bind="summary"></textarea></label>
+            <h3>Parties present</h3>
+            @foreach (var p in e.Details.SelectMany(x => x.Value.Parties).Distinct())
+            { @Choice(present, p, Name(p) + (e.Current().Parties.Contains(p) ? "" : " (former)")) }
+            <h3>Individuals and asserted representation</h3>
+            @foreach (var m in e.Members())
+            {
+                <div>@Choice(attending, m.Key, Label(m) + (m.Value.Active ? "" : " (withdrawn)"))
+                @if (attending.Contains(m.Key))
+                {
+                    <label>Purports to represent<select class="form-select" @bind="representation[m.Key]">
+                        <option value="">None asserted</option>
+                        <option value="institution">Owning institution</option>
+                        @foreach (var p in present) { <option value="@p">@Name(p)</option> }
+                    </select></label>
+                }</div>
+            }
+            <label>Source<input class="form-control" @bind="source" /></label>
+            <label>Knowledge<input class="form-control" @bind="knowledge" /></label>
+            <label>Archive<input class="form-control" @bind="archive" /></label>
+            <label class="d-block">Mandates (one per line)<textarea class="form-control" @bind="eventMandates"></textarea></label>
+            <button class="btn btn-primary" @onclick="SaveInteraction">Append interaction revision</button>
+            <button class="btn btn-link" @onclick="() => Edit(null)">Clear</button>
+        </fieldset>
+        <h2>Observed outcomes</h2>
+        @foreach (var o in e.Outcomes.Reverse())
+        {
+            @Stamp(o)
+            <p>@o.Value.Observation · Knowledge @o.Value.Knowledge · Archive @o.Value.Archive</p>
+            @if (o.Value.InteractionKey is {} link)
+            {
+                var original = e.Journal.Last(x => x.Key == link && x.Version < o.Version);
+                <a href="#event-@original.Version">@original.Value.Medium · revision @original.Version</a>
+            }
+            @if (Latest(o, e.Outcomes)) { <button class="btn btn-link" @onclick="() => EditOutcome(o)">Revise outcome</button> }
+            else { <small>Superseded</small> }
+        }
+        <label class="d-block">Interaction<select class="form-select" @bind="eventLink">
+            <option value="">Whole engagement</option>
+            @foreach (var j in e.Journal.Reverse().DistinctBy(x => x.Key)) { <option value="@j.Key">@j.Value.Medium · @j.Value.Summary</option> }
+        </select></label>
+        <label class="d-block">What resulted?<textarea class="form-control" @bind="observation"></textarea></label>
+        <label>Knowledge<input class="form-control" @bind="outKnowledge" /></label>
+        <label>Archive<input class="form-control" @bind="outArchive" /></label>
+        <button class="btn btn-primary" @onclick="SaveOutcome">@(outcomeKey == null ? "Record outcome" : "Save outcome revision")</button>
+        <button class="btn btn-link" @onclick="() => EditOutcome(null)">Clear</button>
+    }
+    </fieldset>
+}
+
+@code {
+    [Parameter] public string? Id { get; set; }
+    [Parameter] public string? Subject { get; set; }
+    [Parameter] public string? PlanKey { get; set; }
+    private const string Root = "/external-relations/engagements";
+    private Dictionary<string, Record> subjects = [];
+    private List<Engagement> rows = [];
+    private Engagement? item;
+    private bool ready, busy;
+    private string? error, journalKey, outcomeKey;
+    private string query = "", filter = "", title = "", purpose = "", mandates = "", reason = "";
+    private string identity = "", issuer = "", person = "";
+    private HashSet<string> parties = [], present = [], attending = [];
+    private HashSet<Origin> origins = [];
+    private Dictionary<string, string> representation = [];
+    private DateTime? occurred;
+    private string medium = "", summary = "", source = "", knowledge = "", archive = "", eventMandates = "";
+    private string observation = "", eventLink = "", outKnowledge = "", outArchive = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        subjects = (await Research.Browse()).ToDictionary(s => s.Id);
+        if (Id == null) rows = await Research.Engagements();
+        else if (Id != "new")
+        {
+            item = await Research.GetEngagement(Id);
+            if (item == null) { error = "Engagement unavailable."; return; }
+            var d = item.Current();
+            title = d.Title;
+            purpose = d.Purpose;
+            mandates = string.Join("\n", d.Mandates);
+            parties = [..d.Parties];
+            origins = [..d.Origins];
+            Edit(null);
+        }
+        else if (Subject != null)
+        {
+            var t = subjects.GetValueOrDefault(Subject)?.Intentions.LastOrDefault(x => x.Key == PlanKey);
+            if (t == null) { error = "Intention unavailable."; return; }
+            parties.Add(Subject);
+            origins.Add(new(Subject, t.Key, t.Number));
+        }
+        ready = true;
+    }
+
+    private string Name(string id) => subjects.GetValueOrDefault(id)?.Current.Name is {} name ? $"{name} · {id}" : id;
+    private bool Matches(Engagement e)
+    {
+        var d = e.Current();
+        return (filter == "" || e.State().ToString() == filter) &&
+            d.Parties.Select(Name).Append(d.Title).Append(d.Purpose).Any(x => x.Contains(query, StringComparison.OrdinalIgnoreCase));
+    }
+    private static bool Latest<T>(Entry<T> entry, Entry<T>[] all) => all.Last(x => x.Key == entry.Key) == entry;
+    private RenderFragment Stamp<T>(Entry<T> entry) => @<div class="small text-muted mt-3">
+        Revision @entry.Version · @entry.Key · Recorded @entry.By.RecordedUtc.ToString("u") by @entry.By.Identity (@entry.By.Issuer)
+    </div>;
+    private RenderFragment Links(IEnumerable<string> ids) => @<div>
+        @foreach (var id in ids) { <a class="me-3" href="/external-relations/@id">@Name(id)</a> }
+    </div>;
+    private RenderFragment Details(ContextDetails d) => @<div>
+        <strong>@d.Title</strong><p>@d.Purpose</p>
+        @Links(d.Parties)
+        @foreach (var o in d.Origins)
+        {
+            var plan = subjects.GetValueOrDefault(o.Subject)?.Intentions.FirstOrDefault(t => t.Number == o.Revision && t.Key == o.Intention);
+            <div>Origin · <a href="/external-relations/@o.Subject#plan-@o.Intention">@(plan?.Value.Purpose ?? o.Intention) · revision @o.Revision</a></div>
+        }
+        <p>Unverified mandates · @string.Join(", ", d.Mandates)</p>
+    </div>;
+    private string Label(Entry<Membership> m) => m.Value.Participant.Person is {} id
+        ? Name(id) : $"{m.Value.Participant.Identity} ({m.Value.Participant.Issuer})";
+    private RenderFragment Member(Entry<Membership> m) => @<span>
+        @if (m.Value.Participant.Person is {} id) { @Links([id]) } else { @Label(m) }
+    </span>;
+    private RenderFragment Choice<T>(HashSet<T> choices, T key, string label) => @<label class="d-block">
+        <input type="checkbox" checked="@choices.Contains(key)" @onchange="args => Toggle(choices, key, args)" /> @label
+    </label>;
+    private void Toggle<T>(HashSet<T> choices, T key, ChangeEventArgs args)
+    {
+        if (args.Value is true) choices.Add(key);
+        else
+        {
+            choices.Remove(key);
+            if (ReferenceEquals(choices, present))
+                foreach (var k in representation.Keys.Where(k => representation[k] == key?.ToString()).ToArray())
+                    representation[k] = "";
+        }
+    }
+    private static string[] Lines(string value) => value.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    private async Task Run(Func<Task> save)
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            await save();
+            Navigation.NavigateTo($"{Root}/{savedId ?? Id}", forceLoad: true);
+        }
+        catch (ArgumentException ex) { error = ex.Message; }
+        catch (InvalidOperationException) { error = Discovery.EngagementChanged().Message; }
+        finally { busy = false; }
+    }
+    private string? savedId;
+    private Task SaveDetails() => Run(async () =>
+    {
+        savedId = await Research.SaveEngagement(item?.Id, item?.Version ?? 0,
+            new(title, purpose, [..parties], [..origins], Lines(mandates)));
+    });
+    private Task Change(Participant p, bool active) => Run(() => Research.SetParticipant(item!.Id, item.Version, p, active));
+
+    private void Edit(Entry<Interaction>? entry)
+    {
+        journalKey = entry?.Key;
+        var v = entry?.Value ?? new Interaction(null, "", "", [], [], []);
+        (occurred, medium, summary, source, knowledge, archive) = (v.OccurredUtc, v.Medium, v.Summary, v.Source, v.Knowledge, v.Archive);
+        eventMandates = string.Join("\n", v.Mandates);
+        present = [..v.Parties];
+        attending = [..v.People.Select(x => x.ParticipantKey)];
+        representation = item!.Members().ToDictionary(m => m.Key,
+            m => v.People.FirstOrDefault(a => a.ParticipantKey == m.Key) switch
+            {
+                { RepresentsInstitution: true } => "institution",
+                { Represents: {} party } => party,
+                _ => ""
+            });
+    }
+    private Task SaveInteraction() => Run(() => Research.RecordInteraction(item!.Id, item.Version, journalKey,
+        new(occurred is {} date ? DateTime.SpecifyKind(date, DateTimeKind.Utc) : null, medium, summary, [..present],
+            attending.Select(k => new Attendance(k,
+                representation[k] is "" or "institution" ? null : representation[k], representation[k] == "institution")).ToArray(),
+            Lines(eventMandates), source, knowledge, archive)));
+
+    private void EditOutcome(Entry<Outcome>? entry)
+    {
+        outcomeKey = entry?.Key;
+        var v = entry?.Value;
+        (observation, eventLink, outKnowledge, outArchive) = (v?.Observation ?? "", v?.InteractionKey ?? "", v?.Knowledge ?? "", v?.Archive ?? "");
+    }
+    private Task SaveOutcome() => Run(() => Research.RecordOutcome(item!.Id, item.Version, outcomeKey,
+        new(observation, eventLink == "" ? null : eventLink, outKnowledge, outArchive)));
+}

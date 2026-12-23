@@ -4,6 +4,7 @@
 <PageTitle>External Relations · Discovery</PageTitle>
 <p class="text-uppercase small">Federation / External Relations</p>
 <h1>Discovery</h1>
+<a href="/external-relations/engagements">Engagements</a>
 <p>Record only necessary public professional information for institutional research. Recognition grants no permission to contact anyone.</p>
 @if (error != null)
 {
@@ -48,6 +49,8 @@ else if (Id != null)
         {
             <p>Reference @current.Id · Revision @current.Version</p>
             <p>Latest entry · @current.History.Last().Evidence.Basis · @current.History.Last().Evidence.Qualification</p>
+            @foreach (var e in related)
+            { <div><a href="/external-relations/engagements/@e.Id">@e.Current().Title</a> · @e.State() (includes historical links)</div> }
             <Planning Subject="current" Changed="RefreshPlanning" />
         }
         <fieldset disabled="@busy" class="row g-3">
@@ -103,6 +106,7 @@ else if (Id != null)
     [Parameter] public string? Id { get; set; }
     private List<Record>? rows;
     private Record? current;
+    private Engagement[] related = [];
     private string state = "";
     private async Task RefreshPlanning() => current = await Research.Find(Id!) ?? throw Discovery.Stale();
     private string query = "", filter = "", source = "", note = "";
@@ -121,6 +125,7 @@ else if (Id != null)
         error = null;
         rows = await Research.Browse();
         current = rows.SingleOrDefault(x => x.Id == Id);
+        if (current != null) related = (await Research.Engagements()).Where(e => e.References(current.Id)).ToArray();
         profileVersion = current?.Version ?? 0;
         if (Id is not (null or "new") && current == null) { error = "Subject unavailable."; return; }
         (name, kind, description, identifiers, sites, contacts) = current?.Current ?? new Profile();
