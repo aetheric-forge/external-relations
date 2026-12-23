@@ -1,0 +1,10 @@
+@page "/external-relations"
+@page "/external-relations/{Id}"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "ExternalRelations.Administrator")]
+
+<Workspace Id="@Id" @key="Id" />
+
+@code {
+    [Parameter] public string? Id { get; set; }
+}

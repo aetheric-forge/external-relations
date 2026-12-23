@@ -1,3 +1,7 @@
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Configuration;
 using System.Security.Claims;
 using AethericForge.Runtime.Models.Institutions;
 using ExternalRelations;
@@ -9,6 +13,11 @@ using Xunit;
 
 public class DiscoveryTests
 {
+    private sealed class Navigation : NavigationManager
+    {
+        public Navigation() => Initialize("https://localhost/", "https://localhost/external-relations");
+    }
+
     private sealed class Faculty(InstitutionContext context) : InstitutionBase(context);
     private sealed class Session : AuthenticationStateProvider
     {
@@ -63,12 +72,14 @@ public class DiscoveryTests
     public async Task ReloadPreservesUncertainHistoryAndIsolation()
     {
         session.Admin = true;
-        var database = "synthetic_" + Guid.NewGuid().ToString("N");
+        using var mongo = new LocalMongo();
+        await mongo.Initialize();
+        var database = mongo.Database;
         var person = new Profile("Example", Classification.Person, Identifiers: "unconfirmed");
         var collective = person with { Kind = Classification.Organization };
         Assert.True(Discovery.PossibleDuplicate(person, collective));
         string id;
-        using (var first = Client())
+        using (var first = mongo.Connect())
         {
             var research = Open(first.GetDatabase(database));
             await Assert.ThrowsAsync<ArgumentException>(() => research.Save(null, 0, person, Initial with { Source = " " }));
@@ -77,7 +88,8 @@ public class DiscoveryTests
             await research.Save(id, 1, new Profile(), new("retraction", "Identification withdrawn", Basis.Observation));
             await Assert.ThrowsAsync<InvalidOperationException>(() => research.Save(id, 1, person, Initial));
         }
-        using var second = Client();
+        using var second = mongo.Connect();
+        await Assert.ThrowsAsync<MongoCommandException>(() => second.GetDatabase("unrelated").ListCollectionNamesAsync());
         var db = second.GetDatabase(database);
         var reloaded = Open(db);
         Assert.Equal(2, (await reloaded.Browse()).Count);
@@ -99,6 +111,42 @@ public class DiscoveryTests
             Assert.Empty(await foreign.Browse());
             await Assert.ThrowsAsync<InvalidOperationException>(() => foreign.Save(id, 2, person, Initial));
         }
+        await RenderAfterRestart(mongo, id);
         Assert.Equal(new[] { "discovery_v1" }, await (await db.ListCollectionNamesAsync()).ToListAsync());
+    }
+
+    private async Task RenderAfterRestart(LocalMongo mongo, string id)
+    {
+        var factory = new Factory();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ExternalRelations:OwnerDeploymentId"] = "faculty",
+            ["ExternalRelations:ExpectedOwnerDeploymentId"] = "faculty",
+            ["ExternalRelations:DeploymentId"] = "office",
+            ["ExternalRelations:ExpectedDatabase"] = mongo.Database,
+            ["ExternalRelations:MongoDb:DatabaseName"] = mongo.Database,
+            ["ExternalRelations:MongoDb:Host"] = "127.0.0.1",
+            ["ExternalRelations:MongoDb:Port"] = mongo.Port.ToString(),
+            ["ExternalRelations:MongoDb:AuthenticationDatabase"] = "admin",
+            ["ExternalRelations:MongoDb:Username"] = LocalMongo.User,
+            ["ExternalRelations:MongoDb:Password"] = mongo.Password
+        }).Build();
+        Faculty? owner = null;
+        var registrations = new ServiceCollection().AddLogging()
+            .AddSingleton<NavigationManager>(new Navigation())
+            .AddSingleton<AuthenticationStateProvider>(session)
+            .AddAuthorizationCore(o => o.AddPolicy("ExternalRelations.Administrator", p => p.RequireClaim("admin")));
+        factory.ConfigureWebServices(registrations, config, _ => owner);
+        using var host = registrations.BuildServiceProvider();
+        owner = new Faculty(new(factory.Template, host));
+        owner.RegisterOrganization(factory.OrganizationId, factory.Create(owner, host));
+        using var scope = host.CreateScope();
+        await using var renderer = new HtmlRenderer(scope.ServiceProvider, NullLoggerFactory.Instance);
+        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+            (await renderer.RenderComponentAsync<Workspace>(ParameterView.FromDictionary(
+                new Dictionary<string, object?> { ["Id"] = id }))).ToHtmlString());
+        Assert.Contains("Identification withdrawn", html);
+        Assert.Contains("Possible match", html);
+        Assert.Contains("test-issuer", html);
     }
 }

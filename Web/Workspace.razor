@@ -1,7 +1,3 @@
-@page "/external-relations"
-@page "/external-relations/{Id}"
-@rendermode InteractiveServer
-@attribute [Authorize(Policy = "ExternalRelations.Administrator")]
 @inject Discovery Research
 @inject NavigationManager Navigation
 
@@ -43,6 +39,7 @@ else if (Id != null)
         @if (current != null)
         {
             <p>Reference @current.Id · Revision @current.Version</p>
+            <p>Latest entry · @current.History.Last().Evidence.Basis · @current.History.Last().Evidence.Qualification</p>
         }
         <fieldset disabled="@busy" class="row g-3">
             <legend>Subject Profile</legend>
