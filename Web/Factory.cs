@@ -29,8 +29,8 @@ public sealed class Factory : IOrganizationFactory
 {
     public string OrganizationId => "external-relations";
     public IInstitutionTemplate Template { get; } = InstitutionTemplateBuilder.Create()
-        .WithDescriptor("External Relations", new Version(0, 2, 0), "Institutional research and outreach planning.")
-        .AddResource(new ResourceDefinition("Discovery", "knowledge", "Subject references, observations and outreach planning."))
+        .WithDescriptor("External Relations", new Version(0, 3, 0), "Institutional research, outreach planning and engagement.")
+        .AddResource(new ResourceDefinition("Discovery", "knowledge", "Subject references, observations, outreach planning and engagement."))
         .Build();
     public IInstitutionManifest Manifest => Template.Descriptor;
 

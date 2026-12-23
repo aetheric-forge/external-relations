@@ -1,6 +1,6 @@
 # Iteration II design review
 
-Campus pins Discovery 90ed4a1. The deployed contract exposes a Federation organization,
+Campus has deployed External Relations 0.2.0, including Iteration II Outreach Planning (44f489d). The deployed contract exposes a Federation organization,
 two protected routes, one owned discovery resource and scoped Mongo credentials.
 There is no separate planning store, representative directory binding or evidence
 resolver. Preserve the Envoy's authority and the existing administrator policy.

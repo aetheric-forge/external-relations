@@ -26,7 +26,8 @@
     var v = t.Value;
     var p = v.Plan;
     <article class="border-top py-3" style="overflow-wrap:anywhere">
-        <h3>@v.Purpose · @v.State</h3>
+        <h3 id="plan-@t.Key">@v.Purpose · @v.State</h3>
+        <a href="/external-relations/engagements/new/@Subject.Id/@t.Key">Start engagement from this intention</a>
         @foreach (var link in Subject.Interests.Where(x => t.Interests.Contains(x.Number)))
         {
             <p>Based on @link.Value.Title (revision @link.Number) · @link.Value.Rationale</p>

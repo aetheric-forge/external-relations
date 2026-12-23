@@ -1,0 +1,13 @@
+@page "/external-relations/engagements"
+@page "/external-relations/engagements/{Id}"
+@page "/external-relations/engagements/new/{Subject}/{PlanKey}"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "ExternalRelations.Administrator")]
+
+<EngagementWorkspace Id="@(Subject == null ? Id : "new")" Subject="@Subject" PlanKey="@PlanKey" @key="(Id, Subject, PlanKey)" />
+
+@code {
+    [Parameter] public string? Id { get; set; }
+    [Parameter] public string? Subject { get; set; }
+    [Parameter] public string? PlanKey { get; set; }
+}

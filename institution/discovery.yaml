@@ -1,8 +1,8 @@
 descriptor:
   id: external-relations
   name: External Relations
-  version: 0.2.0
-  description: Institutional research and outreach planning.
+  version: 0.3.0
+  description: Institutional research, outreach planning and engagement.
 dependencies: []
 domains:
   - id: discovery
@@ -13,6 +13,10 @@ domains:
     name: Outreach Planning
     description: Maintain institutional interests and proposed outreach.
     requiredCapabilities: [plan-outreach]
+  - id: engagement
+    name: Engagement
+    description: Preserve multiparty interaction history.
+    requiredCapabilities: [record-engagement]
 organizations: []
 roles: []
 capabilities:
@@ -22,10 +26,13 @@ capabilities:
   - id: plan-outreach
     name: Plan Outreach
     description: Prepare and review outreach without initiating contact.
+  - id: record-engagement
+    name: Record Engagement
+    description: Maintain engagement records without conferring authority.
 resources:
   - id: discovery
     name: Discovery
-    description: Subject references, observations and outreach planning.
+    description: Subject references, observations, outreach planning and engagement.
     type: knowledge
     ownership: owned
 workflows: []

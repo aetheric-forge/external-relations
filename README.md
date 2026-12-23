@@ -1,6 +1,11 @@
-# External Relations · Discovery and Outreach Planning 0.2.0
+# External Relations · Discovery, Outreach Planning and Engagement 0.3.0
 
 See [Outreach Planning](OUTREACH.md) for the workflow, design review and upgrade notes.
+
+Open **Engagements** from Discovery to start an independent record or follow
+**Start engagement from this intention** on a subject. See [Engagement](ENGAGEMENT.md)
+for the workshop example, authority boundaries, disposal and Campus upgrade.
+An engagement can exist before any interaction. Recording an event grants no authority.
 
 ## Architecture and ownership
 
@@ -53,7 +58,8 @@ The office creates the owner/deployment/creation index on browse. The first rele
 loads the small pilot catalogue into server memory and is subject to MongoDB's
 single-document size limit. Do not embed evidence files. Use manually supplied,
 necessary public professional information only. Before collecting real information
-set a review interval and disposal schedule. For authorized erasure, quiesce edits,
+set a review interval and disposal schedule. For authorized erasure, first follow the
+[cross-collection review](ENGAGEMENT.md#correction-and-disposal). Quiesce edits,
 verify owner, deployment and _id, remove the entire corresponding document including
 history under institutional controls, expire backups on schedule and separately
 review any referenced resources. Keep disposal audit data free of profile content.
@@ -73,6 +79,7 @@ With .NET 10, set MONGOD to the MongoDB 8 server executable or put mongod on PAT
 Run `dotnet test Tests -m:1` here. The fixture creates a temporary loopback-only
 instance, seeds a random scoped credential, restarts with authentication enforced,
 checks foreign database denial and renders the profile in a fresh service container.
+It also verifies a multiparty workshop and renders engagement history after restart.
 It discards its own data after the test. No external database is needed.
 
 ## Open questions

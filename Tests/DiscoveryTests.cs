@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Driver;
 using Xunit;
 
-public class DiscoveryTests
+public partial class DiscoveryTests
 {
     private sealed class Navigation : NavigationManager
     {
@@ -47,6 +47,8 @@ public class DiscoveryTests
     {
         using var client = Client();
         var denied = Open(client.GetDatabase("unused"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => denied.Engagements());
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => denied.SaveEngagement(null, 0, new("x", "y", [], [], [])));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => denied.Browse());
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => denied.Find("unknown"));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => denied.Save(null, 0, new(), Initial));
@@ -186,7 +188,7 @@ public class DiscoveryTests
         await RenderAfterRestart(mongo, id, "Explore collaboration");
     }
 
-    private async Task RenderAfterRestart(LocalMongo mongo, string id, string expected = "Observation history")
+    private async Task RenderAfterRestart(LocalMongo mongo, string id, string expected = "Observation history", string? engagement = null, string? intention = null)
     {
         var factory = new Factory();
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -216,6 +218,11 @@ public class DiscoveryTests
         var html = await renderer.Dispatcher.InvokeAsync(async () =>
             (await renderer.RenderComponentAsync<Workspace>(ParameterView.FromDictionary(
                 new Dictionary<string, object?> { ["Id"] = id }))).ToHtmlString());
+        if (engagement != null)
+        {
+            await VerifyEngagementPages(renderer, html, id, engagement, intention!);
+            return;
+        }
         Assert.Contains("Identification withdrawn", html);
         Assert.Contains("Possible match", html);
         Assert.Contains(expected, html);
