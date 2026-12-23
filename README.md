@@ -59,9 +59,14 @@ Correction alone does not erase personal information.
 
 ## Integration
 
-Check out as institutions/external-relations in the web host. Build against the
-host's pinned runtime 5111648837b9f8a0df83c49f787eebf43cfefba4 and primitives
-30dc2b1fb7476034563fb9efa333f5a7b61d71d8. See the host Discovery guide for activation.
+Clone recursively to initialize the pinned Runtime and primitives. Build with
+`dotnet publish Web -c Release`. The Campus host registers the factory under
+Federation, supplies the ExternalRelations.Administrator policy and checks
+the delivered owner against its independently configured Federation deployment.
+Use institution/discovery.yaml and institution/external-relations.bindings.yaml
+for managed provisioning. Keep local.bindings.yaml for isolated tests only.
+Never share a MongoDB server between deployments using the same resource IDs.
+
 With .NET 10, set MONGOD to the MongoDB 8 server executable or put mongod on PATH.
 Run `dotnet test Tests -m:1` here. The fixture creates a temporary loopback-only
 instance, seeds a random scoped credential, restarts with authentication enforced,

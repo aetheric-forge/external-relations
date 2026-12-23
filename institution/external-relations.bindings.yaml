@@ -1,0 +1,8 @@
+institution: external-relations
+version: 0.1.0
+deployment:
+  name: production
+bindings:
+  discovery:
+    provider: mongodb
+    database: external_relations

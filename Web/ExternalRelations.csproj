@@ -8,7 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <ProjectReference Include="../../../runtime/src/Models/AethericForge.Runtime.Models/AethericForge.Runtime.Models.csproj" />
-    <ProjectReference Include="../../../primitives/src/Primitives.MongoDb/Primitives.MongoDb.csproj" />
+    <ProjectReference Include="../runtime/src/Models/AethericForge.Runtime.Models/AethericForge.Runtime.Models.csproj" />
+    <ProjectReference Include="../primitives/src/Primitives.MongoDb/Primitives.MongoDb.csproj" />
   </ItemGroup>
 </Project>
