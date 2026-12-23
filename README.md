@@ -80,3 +80,13 @@ periods apply per jurisdiction? Should Knowledge and Archive references be valid
 through inherited capabilities? When should catalogue paging and segmented history
 replace the small aggregate? A shared Mongo cluster needs deployment-specific principal
 naming before a second instance with these resource IDs can safely be provisioned.
+
+## Campus integration
+
+Use the existing provisioned Federation faculty as owner. If a Campus has no
+Federation catalog entry, the optional federation.yaml and federation.bindings.yaml
+pair registers the resource-free faculty beneath that Campus. It mirrors the
+Administration faculty's containment record. It supplies no second Web factory.
+The host must verify the configured Federation deployment independently of the
+delivered discovery credentials. Keep activation disabled until the reviewed
+revision, provisioning request, deployment and host configuration agree.

@@ -1,0 +1,15 @@
+descriptor:
+  id: federation-faculty
+  name: Federation
+  version: 1.0.0
+  description: Campus faculty under the Envoy that owns External Relations.
+dependencies: []
+domains: []
+organizations: []
+roles: []
+capabilities: []
+resources: []
+workflows: []
+policies: []
+initialState:
+  configuration: {}

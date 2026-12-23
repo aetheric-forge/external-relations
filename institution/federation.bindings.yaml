@@ -1,0 +1,5 @@
+institution: federation-faculty
+version: 1.0.0
+deployment:
+  name: production
+bindings: {}
