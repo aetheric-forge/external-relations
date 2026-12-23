@@ -1,0 +1,75 @@
+# External Relations · Discovery 0.1.0
+
+## Architecture and ownership
+
+The Campus delegates research to its Federation faculty under the Envoy.
+External Relations is an Organization of that faculty. The faculty owns recognition
+and governs correction, access and disposal. The deployment descriptor is a resource
+projection for the provisioning engine. It gives the office no independent sovereignty.
+The host supplies the owning institution and the ExternalRelations.Administrator policy.
+Registration and request resolution must use the same faculty instance.
+No institution names, tenant IDs, directory memberships or commercial roles belong
+in the Discovery domain.
+
+## Subject Reference
+
+An independently existing person or collective may be recognized even when no
+Identity, registration, account or authentication scheme exists. A reference records
+a local opaque key, owner, office deployment, source, recorder and UTC creation time.
+Its key survives every profile revision. It confers no participation, ownership,
+affiliation, representation, authority, relationship, contact permission or sales status.
+Names, public channels and external identifiers are non-authoritative evidence.
+Exact case-insensitive matches suggest review only. They never coalesce keys.
+
+## Subject Profile
+
+A profile expresses the institution's current understanding. Each field may be
+unknown. Empty fields clear the current value while earlier snapshots retain it.
+A revision carries one explicit basis for the supplied research note, including
+the option to record an established fact. Retaining a field does not verify it.
+Separate observations should distinguish claims with different bases or sources.
+A classification is revisable, including back to unknown. An external collective
+is never modeled as a Runtime Organization.
+
+## Discovery capability
+
+An authenticated administrator records a source and note for every change.
+The server supplies issuer, recorder and UTC time. Optional observation date,
+qualification, Knowledge and Archive locators preserve context without copying
+documents or implementing a claim repository. Locators are opaque, unverified
+references subject to the original service's access controls. No Post, directory,
+membership, identity provisioning or external network operation is part of recognition.
+Each observation identifies its Subject and preceding revision. Supersession replaces
+the current snapshot, preserving what was originally recorded even after contradiction.
+Concurrent stale revisions fail. Review the record again before resubmission.
+
+## Storage and stewardship
+
+MongoDB collection discovery_v1 contains one aggregate per Subject. Its immutable
+_id, owner and deployment scope and version predicate guard atomic history appends.
+The office creates the owner/deployment/creation index on browse. The first release
+loads the small pilot catalogue into server memory and is subject to MongoDB's
+single-document size limit. Do not embed evidence files. Use manually supplied,
+necessary public professional information only. Before collecting real information
+set a review interval and disposal schedule. For authorized erasure, quiesce edits,
+verify owner, deployment and _id, remove the entire corresponding document including
+history under institutional controls, expire backups on schedule and separately
+review any referenced resources. Keep disposal audit data free of profile content.
+Correction alone does not erase personal information.
+
+## Integration
+
+Check out as institutions/external-relations in the web host. Build against the
+host's pinned runtime 5111648837b9f8a0df83c49f787eebf43cfefba4 and primitives
+30dc2b1fb7476034563fb9efa333f5a7b61d71d8. See the host Discovery guide for the
+local Git source, deployment settings and build command. With .NET 10 and a disposable
+empty loopback mongod on port 37182, run `dotnet test Tests -m:1` here.
+Tests use random synthetic database names. Discard the test data directory afterward.
+
+## Open questions
+
+Who approves fact designations and reviews disputed observations? Which retention
+periods apply per jurisdiction? Should Knowledge and Archive references be validated
+through inherited capabilities? When should catalogue paging and segmented history
+replace the small aggregate? A shared Mongo cluster needs deployment-specific principal
+naming before a second instance with these resource IDs can safely be provisioned.

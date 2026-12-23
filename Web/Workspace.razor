@@ -1,0 +1,138 @@
+@page "/external-relations"
+@page "/external-relations/{Id}"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "ExternalRelations.Administrator")]
+@inject Discovery Research
+@inject NavigationManager Navigation
+
+<PageTitle>External Relations · Discovery</PageTitle>
+<p class="text-uppercase small">Federation / External Relations</p>
+<h1>Discovery</h1>
+<p>Record only necessary public professional information for institutional research. Recognition grants no permission to contact anyone.</p>
+@if (error != null)
+{
+    <p role="alert" class="alert alert-warning">@error</p>
+}
+@if (rows != null && Id == null)
+{
+    <div class="d-flex flex-wrap gap-3 align-items-end">
+        <label>Search by name<input class="form-control" @bind="query" @bind:event="oninput" /></label>
+        <label>Classification<select class="form-select" @bind="filter">
+            <option value="">All</option><option>Person</option><option>Organization</option><option>Unknown</option>
+        </select></label>
+        <a class="btn btn-primary" href="/external-relations/new">Discover a Subject</a>
+    </div>
+    <h2 class="mt-4">Most recently recognized first</h2>
+    @foreach (var item in rows.Where(x => (x.Current.Name ?? "").Contains(query, StringComparison.OrdinalIgnoreCase)
+        && (filter == "" || (x.Current.Kind?.ToString() ?? "Unknown") == filter)))
+    {
+        <article class="border-bottom py-3">
+            <a href="/external-relations/@item.Id">@(item.Current.Name ?? item.Id)</a>
+            · @(item.Current.Kind?.ToString() ?? "Unknown") · @item.Reference.Created.RecordedUtc.ToString("u")
+            <p>@item.Current.Description</p>
+        </article>
+    }
+    @if (rows.Count == 0) { <p>No Subjects recorded.</p> }
+}
+else if (Id != null)
+{
+    <a href="/external-relations">← All Subjects</a>
+    @if (ready)
+    {
+        <h2 class="mt-4">@(current?.Current.Name ?? (current == null ? "New Subject" : "Unnamed Subject"))</h2>
+        @if (current != null)
+        {
+            <p>Reference @current.Id · Revision @current.Version</p>
+        }
+        <fieldset disabled="@busy" class="row g-3">
+            <legend>Subject Profile</legend>
+            <label class="col-md-6">Display name<input class="form-control" @bind="name" @bind:event="oninput" /></label>
+            <label class="col-md-6">Classification<select class="form-select" @bind="kind">
+                <option value="">Unknown</option><option value="Person">Natural person</option><option>Organization</option>
+            </select></label>
+            <label>Description<textarea class="form-control" @bind="description"></textarea></label>
+            <label>External identifiers<input class="form-control" @bind="identifiers" @bind:event="oninput" /></label>
+            <label>Public websites<input class="form-control" @bind="sites" /></label>
+            <label>Public professional channels<input class="form-control" @bind="contacts" @bind:event="oninput" /></label>
+            @foreach (var match in rows!.Where(x => x.Id != Id && Discovery.PossibleDuplicate(Draft, x.Current)))
+            {
+                <p class="alert alert-warning">Possible duplicate · <a href="/external-relations/@match.Id">@(match.Current.Name ?? match.Id)</a>. Saving keeps these records separate.</p>
+            }
+            <h3>Supporting observation</h3>
+            <label>Research note or reason for correction (required)<textarea class="form-control" @bind="note"></textarea></label>
+            <label>Source (required)<input class="form-control" @bind="source" /></label>
+            <label class="col-md-6">Basis for this revision<select class="form-select" @bind="basis">
+                <option>Assertion</option><option>Observation</option><option value="EstablishedFact">Established fact</option>
+            </select></label>
+            <label class="col-md-6">Observed on, if known<input type="date" class="form-control" @bind="observed" /></label>
+            <label>Uncertainty or qualification<input class="form-control" @bind="qualification" /></label>
+            <label>Knowledge reference<input class="form-control" @bind="knowledge" /></label>
+            <label>Archive reference<input class="form-control" @bind="archive" /></label>
+            <div><button class="btn btn-primary" @onclick="Save">@(current == null ? "Create reference" : "Record revision")</button></div>
+        </fieldset>
+        @if (current != null)
+        {
+            <h2 class="mt-4">Observation history</h2>
+            @foreach (var entry in current.History.Reverse())
+            {
+                var e = entry.Evidence;
+                var p = entry.Snapshot;
+                <article class="border-top py-3">
+                    <h3>@e.Basis · @entry.By.RecordedUtc.ToString("u")</h3>
+                    <p>@e.Note · @e.Qualification</p>
+                    <p>Source · @e.Source · Observed @(e.Observed?.ToString("yyyy-MM-dd") ?? "date unknown")</p>
+                    <p>Recorded by @entry.By.Identity (@entry.By.Issuer) · @entry.Key</p>
+                    <p>Knowledge · @e.KnowledgeReference / Archive · @e.ArchiveReference</p>
+                    <details><summary>Profile at this revision</summary>
+                        <p>@p.Name · @p.Kind · @p.Description</p>
+                        <p>Identifiers · @p.Identifiers / Websites · @p.Websites / Channels · @p.ProfessionalContacts</p>
+                    </details>
+                </article>
+            }
+        }
+    }
+}
+
+@code {
+    [Parameter] public string? Id { get; set; }
+    private List<Record>? rows;
+    private Record? current;
+    private string query = "", filter = "", source = "", note = "";
+    private string? name, description, identifiers, sites, contacts, qualification, knowledge, archive, error;
+    private Classification? kind;
+    private Basis basis;
+    private DateOnly? observed;
+    private bool ready, busy;
+    private Profile Draft => new(name, kind, description, identifiers, sites, contacts);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        ready = false;
+        rows = null;
+        error = null;
+        rows = await Research.Browse();
+        current = rows.SingleOrDefault(x => x.Id == Id);
+        if (Id is not (null or "new") && current == null) { error = "Subject unavailable."; return; }
+        (name, kind, description, identifiers, sites, contacts) = current?.Current ?? new Profile();
+        source = note = "";
+        qualification = knowledge = archive = null;
+        observed = null;
+        basis = Basis.Assertion;
+        ready = true;
+    }
+
+    private async Task Save()
+    {
+        if (busy || !ready) return;
+        busy = true;
+        try
+        {
+            var key = await Research.Save(current?.Id, current?.Version ?? 0, Draft,
+                new(source, note, basis, observed, qualification, knowledge, archive));
+            Navigation.NavigateTo("/external-relations/" + key, forceLoad: true);
+        }
+        catch (ArgumentException) { error = "A source and research note are required."; }
+        catch (InvalidOperationException) { error = "The record changed or is unavailable. Reload before saving."; }
+        finally { busy = false; }
+    }
+}

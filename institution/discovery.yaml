@@ -1,0 +1,27 @@
+descriptor:
+  id: external-relations
+  name: External Relations
+  version: 0.1.0
+  description: Institutional research about external Subjects.
+dependencies: []
+domains:
+  - id: discovery
+    name: Discovery
+    description: Recognize Subjects and preserve research provenance.
+    requiredCapabilities: [discover]
+organizations: []
+roles: []
+capabilities:
+  - id: discover
+    name: Discover
+    description: Record and revise sourced observations.
+resources:
+  - id: discovery
+    name: Discovery
+    description: Subject references and observation history.
+    type: knowledge
+    ownership: owned
+workflows: []
+policies: []
+initialState:
+  configuration: {}
