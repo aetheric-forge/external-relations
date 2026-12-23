@@ -1,4 +1,6 @@
-# External Relations · Discovery 0.1.0
+# External Relations · Discovery and Outreach Planning 0.2.0
+
+See [Outreach Planning](OUTREACH.md) for the workflow, design review and upgrade notes.
 
 ## Architecture and ownership
 

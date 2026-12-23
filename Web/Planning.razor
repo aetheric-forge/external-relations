@@ -1,0 +1,185 @@
+@inject Discovery Research
+
+<section class="border rounded p-3 my-4">
+<h2>Institutional interests</h2>
+<p>These are our interpretations. Reciprocal interest and authority to represent a subject remain unconfirmed.</p>
+<fieldset disabled="@(busy || editing)">
+@foreach (var i in Subject.CurrentInterests())
+{
+    <article class="border-top py-2">
+        <h3>@i.Value.Title · @i.Value.State</h3>
+        <p>@i.Value.Description</p>
+        <p>@(string.IsNullOrWhiteSpace(i.Value.Rationale) ? "Rationale missing" : i.Value.Rationale)</p>
+        @History(Subject.Interests.Where(x => x.Key == i.Key))
+        <button class="btn btn-link" @onclick="() => EditInterest(i)">Revise interest</button>
+        @if (i.Value.State == InterestState.Active)
+        {
+            <button class="btn btn-outline-primary" @onclick="() => EditPlan(null, i.Number)">Plan outreach</button>
+        }
+    </article>
+}
+<button class="btn btn-primary" @onclick="() => EditInterest(null)">New interest</button>
+<h2 class="mt-4">Proposed outreach</h2>
+<p>Ready means prepared for consideration. No permission, contact or commitment follows.</p>
+@foreach (var t in Subject.CurrentIntentions())
+{
+    var v = t.Value;
+    var p = v.Plan;
+    <article class="border-top py-3" style="overflow-wrap:anywhere">
+        <h3>@v.Purpose · @v.State</h3>
+        @foreach (var link in Subject.Interests.Where(x => t.Interests.Contains(x.Number)))
+        {
+            <p>Based on @link.Value.Title (revision @link.Number) · @link.Value.Rationale</p>
+        }
+        @if (v.Missing().Any()) { <p class="alert alert-warning">Missing @string.Join(", ", v.Missing())</p> }
+        <ul>@foreach (var outcome in v.Objectives) { <li>@outcome</li> }</ul>
+        <div style="white-space:pre-line">
+            <p>Approach · @p.Approach</p>
+            <p>Prospective participants · @p.Participants</p>
+            <p>Candidate channels · @p.Channels</p>
+            <p>Preparation · @p.Preparation</p>
+            <p>Constraints · @p.Constraints</p>
+            <p><strong>Open questions</strong> · @p.Questions</p>
+            <p>Next steps · @p.NextSteps</p>
+        </div>
+        @History(Subject.Intentions.Where(x => x.Key == t.Key))
+        @if (v.State == Stage.Draft)
+        {
+            <button class="btn btn-primary" @onclick="() => EditPlan(t)">Revise plan</button>
+        }
+        @foreach (var next in Enum.GetValues<Stage>().Where(s => s != v.State && Intention.Allows(v.State, s)))
+        {
+            <button class="btn btn-outline-secondary" disabled="@(next == Stage.Ready && v.Missing().Any())"
+                @onclick="() => Transition(t, next)">Mark @next</button>
+        }
+    </article>
+}
+</fieldset>
+@if (editing)
+{
+    <fieldset disabled="@busy" class="row g-3 mt-2">
+        @if (planning)
+        {
+            <legend>Draft outreach</legend>
+            @foreach (var i in Subject.Interests.Where(x => links.Contains(x.Number) || Subject.CurrentInterests().Contains(x)))
+            {
+                <label><input type="checkbox" checked="@links.Contains(i.Number)" @onchange="() => Toggle(links, i.Number)" />
+                    @i.Value.Title · revision @i.Number · @i.Value.State</label>
+            }
+            <label>Purpose (required)<textarea class="form-control" @bind="title"></textarea></label>
+            <label>Desired outcomes, one per line<textarea class="form-control" @bind="outcomes"></textarea></label>
+            <label>Approach<textarea class="form-control" @bind="approach"></textarea></label>
+            <label>Prospective participants<textarea class="form-control" @bind="participants"></textarea></label>
+            <label>Candidate channels<textarea class="form-control" @bind="channels"></textarea></label>
+            <label>Preparatory actions<textarea class="form-control" @bind="preparation"></textarea></label>
+            <label>Constraints<textarea class="form-control" @bind="constraints"></textarea></label>
+            <label>Unresolved questions<textarea class="form-control" @bind="questions"></textarea></label>
+            <label>Proposed next steps<textarea class="form-control" @bind="steps"></textarea></label>
+        }
+        else
+        {
+            <legend>Institutional interest</legend>
+            <label>Title (required)<input class="form-control" @bind="title" /></label>
+            <label>Description<textarea class="form-control" @bind="description"></textarea></label>
+            <label>Institutional rationale<textarea class="form-control" @bind="rationale"></textarea></label>
+            <label>Status<select class="form-select" @bind="status"><option>Active</option><option>Archived</option></select></label>
+        }
+        <h3>Supporting observations</h3>
+        @foreach (var o in Subject.History.Reverse())
+        {
+            <label><input type="checkbox" checked="@observations.Contains(o.Key)" @onchange="() => Toggle(observations, o.Key)" />
+                @o.Evidence.Basis · @o.Evidence.Note · @o.Evidence.Source</label>
+        }
+        <label>Context<textarea class="form-control" @bind="context"></textarea></label>
+        <label>Knowledge reference<input class="form-control" @bind="knowledge" /></label>
+        <label>Archive reference<input class="form-control" @bind="archive" /></label>
+        <div><button class="btn btn-primary" @onclick="Save">Save @(planning ? "draft" : "interest")</button>
+            <button class="btn btn-link" @onclick="Cancel">Cancel</button></div>
+    </fieldset>
+}
+@if (error != null) { <p role="alert" class="alert alert-warning">@error</p> }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Record Subject { get; set; } = default!;
+    [Parameter] public EventCallback Changed { get; set; }
+    private bool planning, editing, busy;
+    private string? key, error;
+    private InterestState status;
+    private string title = "", description = "", rationale = "", outcomes = "", approach = "", participants = "",
+        channels = "", preparation = "", constraints = "", questions = "", steps = "", knowledge = "", archive = "", context = "";
+    private HashSet<int> links = [];
+    private HashSet<string> observations = [];
+
+    private RenderFragment History<T>(IEnumerable<Revision<T>> entries) => @<div>
+        <p>Responsible · @entries.First().By.Identity (@entries.First().By.Issuer)</p>
+        <details><summary>Evidence and revision history</summary>
+        @foreach (var r in entries.Reverse())
+        {
+            <p>Revision @r.Number · @r.By.RecordedUtc.ToString("u") · @r.By.Identity (@r.By.Issuer)
+                · @(r.Value is Intention intent ? intent.State.ToString() : ((Interest)(object)r.Value!).State.ToString())</p>
+            <p>@r.Support.Context · Knowledge @r.Support.Knowledge · Archive @r.Support.Archive</p>
+            @foreach (var o in Subject.History.Where(x => r.Support.Observations.Contains(x.Key)))
+            {
+                <p>@o.Snapshot.Name · @o.Evidence.Basis · @o.Evidence.Note · @o.Evidence.Source · @o.Key</p>
+            }
+        }
+        </details>
+    </div>;
+
+    private static void Toggle<T>(HashSet<T> set, T item)
+    {
+        if (!set.Remove(item)) set.Add(item);
+    }
+
+    private void Begin(string? id, Support support)
+    {
+        editing = true;
+        key = id;
+        error = null;
+        observations = [..support.Observations];
+        (knowledge, archive, context) = (support.Knowledge, support.Archive, support.Context);
+    }
+
+    private void EditInterest(Revision<Interest>? i)
+    {
+        planning = false;
+        Begin(i?.Key, i?.Support ?? new([]));
+        (title, description, rationale, status) = i?.Value ?? new Interest("");
+    }
+
+    private void EditPlan(Revision<Intention>? t, int initial = 0)
+    {
+        planning = true;
+        Begin(t?.Key, t?.Support ?? new([]));
+        links = t == null ? [initial] : [..t.Interests];
+        title = t?.Value.Purpose ?? "";
+        outcomes = string.Join("\n", t?.Value.Objectives ?? []);
+        (approach, participants, channels, preparation, constraints, questions, steps) = t?.Value.Plan ?? new Plan();
+    }
+
+    private void Cancel() { editing = false; error = null; }
+
+    private Task Transition(Revision<Intention> t, Stage next) => Run(() =>
+        Research.SaveIntention(Subject.Id, Subject.PlanningVersion, t.Key, t.Value with { State = next }, t.Interests, t.Support));
+
+    private Task Save()
+    {
+        var support = new Support([..observations], knowledge, archive, context);
+        var plan = new Plan(approach, participants, channels, preparation, constraints, questions, steps);
+        return Run(() => planning
+            ? Research.SaveIntention(Subject.Id, Subject.PlanningVersion, key,
+                new(title, outcomes.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries), plan), [..links], support)
+            : Research.SaveInterest(Subject.Id, Subject.PlanningVersion, key, new(title, description, rationale, status), support));
+    }
+
+    private async Task Run(Func<Task> write)
+    {
+        if (busy) return;
+        busy = true;
+        try { await write(); await Changed.InvokeAsync(); Cancel(); }
+        catch (ArgumentException e) { error = e.Message; }
+        catch (InvalidOperationException) { error = Discovery.Stale().Message; }
+        finally { busy = false; }
+    }
+}

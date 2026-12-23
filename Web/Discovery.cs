@@ -15,9 +15,9 @@ public sealed record Evidence(string Source, string Note, Basis Basis, DateOnly?
     string? Qualification = null, string? KnowledgeReference = null, string? ArchiveReference = null);
 public sealed record Observation(string Key, string SubjectKey, Attribution By, Evidence Evidence,
     Profile Snapshot, string? Supersedes);
-public sealed record Record(string Id, SubjectReference Reference, Profile Current, Observation[] History, int Version);
+public sealed partial record Record(string Id, SubjectReference Reference, Profile Current, Observation[] History, int Version);
 
-internal sealed class Catalogue(IMongoDatabase database, string owner, string deployment)
+internal sealed partial class Catalogue(IMongoDatabase database, string owner, string deployment)
 {
     private readonly IMongoCollection<Record> records = database.GetCollection<Record>("discovery_v1");
     private readonly FilterDefinition<Record> scope = Builders<Record>.Filter.Where(
@@ -63,7 +63,7 @@ internal sealed class Catalogue(IMongoDatabase database, string owner, string de
     }
 }
 
-public sealed class Discovery
+public sealed partial class Discovery
 {
     private readonly Catalogue store;
     private readonly AuthenticationStateProvider authentication;

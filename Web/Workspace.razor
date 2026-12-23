@@ -18,14 +18,22 @@
         </select></label>
         <a class="btn btn-primary" href="/external-relations/new">Discover a Subject</a>
     </div>
+    <label>Planning state<select class="form-select" @bind="state">
+        <option value="">All subjects</option>
+        @foreach (var s in Enum.GetNames<InterestState>().Concat(Enum.GetNames<Stage>())) { <option>@s</option> }
+    </select></label>
     <h2 class="mt-4">Most recently recognized first</h2>
-    @foreach (var item in rows.Where(x => (x.Current.Name ?? "").Contains(query, StringComparison.OrdinalIgnoreCase)
+    @foreach (var item in rows.Where(x => (state == "" || x.CurrentInterests().Any(i => i.Value.State.ToString() == state) || x.CurrentIntentions().Any(i => i.Value.State.ToString() == state)) && (x.Current.Name ?? "").Contains(query, StringComparison.OrdinalIgnoreCase)
         && (filter == "" || (x.Current.Kind?.ToString() ?? "Unknown") == filter)))
     {
         <article class="border-bottom py-3">
             <a href="/external-relations/@item.Id">@(item.Current.Name ?? item.Id)</a>
             · @(item.Current.Kind?.ToString() ?? "Unknown") · @item.Reference.Created.RecordedUtc.ToString("u")
             <p>@item.Current.Description</p>
+            @foreach (var i in item.CurrentInterests().Where(i => state == "" || state == i.Value.State.ToString()))
+            { <div>Interest · @i.Value.Title · @i.Value.State</div> }
+            @foreach (var t in item.CurrentIntentions().Where(t => state == "" || state == t.Value.State.ToString()))
+            { <div>Outreach · @t.Value.Purpose · @t.Value.State</div> }
         </article>
     }
     @if (rows.Count == 0) { <p>No Subjects recorded.</p> }
@@ -40,6 +48,7 @@ else if (Id != null)
         {
             <p>Reference @current.Id · Revision @current.Version</p>
             <p>Latest entry · @current.History.Last().Evidence.Basis · @current.History.Last().Evidence.Qualification</p>
+            <Planning Subject="current" Changed="RefreshPlanning" />
         }
         <fieldset disabled="@busy" class="row g-3">
             <legend>Subject Profile</legend>
@@ -94,11 +103,14 @@ else if (Id != null)
     [Parameter] public string? Id { get; set; }
     private List<Record>? rows;
     private Record? current;
+    private string state = "";
+    private async Task RefreshPlanning() => current = await Research.Find(Id!) ?? throw Discovery.Stale();
     private string query = "", filter = "", source = "", note = "";
     private string? name, description, identifiers, sites, contacts, qualification, knowledge, archive, error;
     private Classification? kind;
     private Basis basis;
     private DateOnly? observed;
+    private int profileVersion;
     private bool ready, busy;
     private Profile Draft => new(name, kind, description, identifiers, sites, contacts);
 
@@ -109,6 +121,7 @@ else if (Id != null)
         error = null;
         rows = await Research.Browse();
         current = rows.SingleOrDefault(x => x.Id == Id);
+        profileVersion = current?.Version ?? 0;
         if (Id is not (null or "new") && current == null) { error = "Subject unavailable."; return; }
         (name, kind, description, identifiers, sites, contacts) = current?.Current ?? new Profile();
         source = note = "";
@@ -124,7 +137,7 @@ else if (Id != null)
         busy = true;
         try
         {
-            var key = await Research.Save(current?.Id, current?.Version ?? 0, Draft,
+            var key = await Research.Save(current?.Id, profileVersion, Draft,
                 new(source, note, basis, observed, qualification, knowledge, archive));
             Navigation.NavigateTo("/external-relations/" + key, forceLoad: true);
         }
