@@ -1,24 +1,31 @@
 descriptor:
   id: external-relations
   name: External Relations
-  version: 0.1.0
-  description: Institutional research about external Subjects.
+  version: 0.2.0
+  description: Institutional research and outreach planning.
 dependencies: []
 domains:
   - id: discovery
     name: Discovery
     description: Recognize Subjects and preserve research provenance.
     requiredCapabilities: [discover]
+  - id: outreach
+    name: Outreach Planning
+    description: Maintain institutional interests and proposed outreach.
+    requiredCapabilities: [plan-outreach]
 organizations: []
 roles: []
 capabilities:
   - id: discover
     name: Discover
     description: Record and revise sourced observations.
+  - id: plan-outreach
+    name: Plan Outreach
+    description: Prepare and review outreach without initiating contact.
 resources:
   - id: discovery
     name: Discovery
-    description: Subject references and observation history.
+    description: Subject references, observations and outreach planning.
     type: knowledge
     ownership: owned
 workflows: []

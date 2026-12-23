@@ -1,3 +1,4 @@
+using Record = ExternalRelations.Record;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -49,6 +50,8 @@ public class DiscoveryTests
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => denied.Browse());
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => denied.Find("unknown"));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => denied.Save(null, 0, new(), Initial));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => denied.SaveInterest("unknown", 0, null, new("x"), new([])));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => denied.SaveIntention("unknown", 0, null, new("x", [], new()), [], new([])));
     }
 
     [Fact]
@@ -115,7 +118,75 @@ public class DiscoveryTests
         Assert.Equal(new[] { "discovery_v1" }, await (await db.ListCollectionNamesAsync()).ToListAsync());
     }
 
-    private async Task RenderAfterRestart(LocalMongo mongo, string id)
+    [Fact]
+    public async Task PlanningPreservesEvidenceAndScopedHistory()
+    {
+        session.Admin = true;
+        using var mongo = new LocalMongo();
+        await mongo.Initialize();
+        string id;
+        using (var first = mongo.Connect())
+        {
+            var db = first.GetDatabase(mongo.Database);
+            var service = Open(db);
+            id = await service.Save(null, 0, new("Synthetic college"), Initial);
+            var other = await service.Save(null, 0, new("Synthetic lab"), Initial);
+            var records = db.GetCollection<Record>("discovery_v1");
+            await records.UpdateOneAsync(x => x.Id == id, Builders<Record>.Update
+                .Unset(x => x.Interests).Unset(x => x.Intentions).Unset(x => x.PlanningVersion));
+            Assert.Empty((await service.Find(id))!.CurrentInterests());
+            Assert.Empty((await service.Find(id))!.CurrentIntentions());
+            var proof = new Support([(await service.Find(id))!.History.Single().Key], "knowledge:test");
+            foreach (var foreign in new[] { Open(db, "elsewhere"), Open(db, deployment: "elsewhere") })
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    foreign.SaveInterest(id, 0, null, new("Wrong scope"), proof));
+            await Assert.ThrowsAsync<ArgumentException>(() => service.SaveInterest(other, 0, null, new("Wrong subject"), proof));
+            var key = await service.SaveInterest(id, 0, null, new("Teaching", Rationale: "Shared curriculum"), proof);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.SaveInterest(id, 0, null, new("Stale"), proof));
+            await service.SaveInterest(id, 1, null, new("Open source"), proof);
+            var draft = new Intention("Explore collaboration", [], new());
+            await Assert.ThrowsAsync<ArgumentException>(() => service.SaveIntention(other, 0, null, draft, [1], new([])));
+            await Assert.ThrowsAsync<ArgumentException>(() => service.SaveIntention(id, 2, null, draft, [], proof));
+            var intent = await service.SaveIntention(id, 2, null, draft, [1, 2], proof);
+            Task<string> Change(int version, Stage state) =>
+                service.SaveIntention(id, version, intent, draft with { State = state }, [1, 2], proof);
+            await Assert.ThrowsAsync<ArgumentException>(() => Change(3, Stage.Ready));
+            draft = draft with { Objectives = ["Identify representative", "Assess mutual interest"],
+                Plan = new("Explore workshop", Questions: "Which department?", NextSteps: "Review syllabus") };
+            await Change(3, Stage.Draft);
+            await Change(4, Stage.Ready);
+            await Change(5, Stage.Deferred);
+            await Assert.ThrowsAsync<ArgumentException>(() => Change(6, Stage.Ready));
+            await Change(6, Stage.Draft);
+            await Change(7, Stage.Withdrawn);
+            await Assert.ThrowsAsync<ArgumentException>(() => Change(8, Stage.Draft));
+            await service.SaveInterest(id, 8, key, new("Updated interest"), proof);
+            await service.Save(id, 1, new("Revised name"), new("retraction", "Identification withdrawn", Basis.Observation));
+        }
+        using var second = mongo.Connect();
+        var database = second.GetDatabase(mongo.Database);
+        var saved = (await Open(database).Find(id))!;
+        Assert.Equal(2, saved.CurrentInterests().Count());
+        Assert.Equal(2, saved.Version);
+        var final = Assert.Single(saved.CurrentIntentions());
+        Assert.Equal(new[] { 1, 2 }, final.Interests);
+        Assert.Equal("Teaching", saved.Interests.Single(x => x.Number == final.Interests[0]).Value.Title);
+        Assert.Equal(saved.History[0].Key, Assert.Single(final.Support.Observations));
+        Assert.Equal("Synthetic college", saved.History[0].Snapshot.Name);
+        Assert.Equal("Which department?", final.Value.Plan.Questions);
+        Assert.Equal(2, final.Value.Objectives.Length);
+        Assert.Equal(new[] { Stage.Draft, Stage.Draft, Stage.Ready, Stage.Deferred, Stage.Draft, Stage.Withdrawn },
+            saved.Intentions.Select(x => x.Value.State));
+        Assert.All(saved.Intentions, x => {
+            Assert.Equal("recorder", x.By.Identity);
+            Assert.Equal("test-issuer", x.By.Issuer);
+            Assert.Equal(DateTimeKind.Utc, x.By.RecordedUtc.Kind);
+        });
+        Assert.Equal("discovery_v1", Assert.Single(await (await database.ListCollectionNamesAsync()).ToListAsync()));
+        await RenderAfterRestart(mongo, id, "Explore collaboration");
+    }
+
+    private async Task RenderAfterRestart(LocalMongo mongo, string id, string expected = "Observation history")
     {
         var factory = new Factory();
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -147,6 +218,7 @@ public class DiscoveryTests
                 new Dictionary<string, object?> { ["Id"] = id }))).ToHtmlString());
         Assert.Contains("Identification withdrawn", html);
         Assert.Contains("Possible match", html);
+        Assert.Contains(expected, html);
         Assert.Contains("test-issuer", html);
     }
 }
